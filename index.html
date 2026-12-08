@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dove Oracle</title>
+<meta name="claude:search" content="A fortune-telling quote ball, like a magic 8-ball: think of a question, tap the glass ball or shake your phone, it bounces side to side, settles facing you and an answer rises like smoke from inside its window. On a computer the pink and green glass orb with hearts and doves turns to face the cursor, floating over a pink-to-green sunburst.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,400;1,9..144,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tender, playful, a little cheeky
+   IDEA: a glass fortune orb; shaken, it stills and its answer rises like smoke from inside
+   PICTURE: the user's video ball, keyed off its gray, floating over the user's sunburst
+   COLOUR and TYPE: the image's pink, butter and green; deep berry ink; Fraunces italic
+   LAYOUT: one centred poster: small title, big ball, the answer inside its window, a hint below */
+:root{color-scheme:light;--ink:#5a0f3a;--soft:#8a3a66;--berry:#c2185b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font:16px/1.5 "Fraunces",Georgia,serif;overflow:hidden;
+  background:#fbe8c8 url(bg.webp) center/cover no-repeat;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:100svh;padding:max(16px,3vh) 16px;gap:clamp(6px,1.5vh,16px);text-align:center;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-weight:600;font-style:italic;font-size:clamp(30px,5vw,48px);line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:0;color:var(--soft);font-size:clamp(15px,2vw,17px);font-style:italic}
+.stage{position:relative;width:min(72vmin,560px);aspect-ratio:1;perspective:900px;flex:none}
+.shadow{position:absolute;left:18%;right:18%;bottom:-2%;height:9%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(90,15,58,.32),rgba(90,15,58,0));filter:blur(4px);will-change:transform}
+#ball{all:unset;-webkit-tap-highlight-color:transparent;outline:none;position:absolute;inset:0;cursor:pointer;border-radius:50%;will-change:transform;transform-style:preserve-3d}
+#ball:focus,#ball:focus-visible{outline:none}
+html{-webkit-tap-highlight-color:transparent}
+#ball canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* the answer window, fixed on the ball's centred frame */
+.window{position:absolute;width:31%;aspect-ratio:1;left:50%;top:49.5%;translate:-50% -50%;border-radius:50%;
+  display:grid;place-items:center;padding:4%;pointer-events:none;overflow:hidden}
+.q{position:relative;margin:0;color:rgba(255,244,249,.78);font-style:italic;font-weight:600;font-size:clamp(14px,3.3vmin,26px);line-height:1.12;text-wrap:balance;
+  text-shadow:0 0 12px rgba(255,190,225,.7),0 1px 2px rgba(80,0,40,.35)}
+.w{display:inline-block;white-space:nowrap}
+.ch{display:inline-block;opacity:0;animation:emerge 1.7s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:var(--d)}
+@keyframes emerge{
+  0%{opacity:0;filter:blur(12px);transform:translate(var(--dx),var(--dy)) scale(.15) rotate(var(--r))}
+  45%{opacity:.75;filter:blur(5px)}
+  100%{opacity:1;filter:blur(0);transform:none}}
+.q.out .ch{opacity:1;animation:vanish var(--out,.7s) cubic-bezier(.5,0,.8,.3) forwards;animation-delay:calc(var(--out,.7s) * var(--od))}
+@keyframes vanish{
+  0%{opacity:1;filter:blur(0);transform:none}
+  55%{opacity:.75;filter:blur(5px)}
+  100%{opacity:0;filter:blur(12px);transform:translate(var(--dx),var(--dy)) scale(.15) rotate(var(--r))}}
+.shake{animation:shake 1.2s cubic-bezier(.45,0,.55,1)}
+@keyframes shake{
+  0%{rotate:0deg;translate:0 0;scale:1}
+  22%{rotate:8deg;translate:22px -5px;scale:1.03}
+  50%{rotate:-6deg;translate:-15px 0;scale:1.015}
+  76%{rotate:2.5deg;translate:5px 0;scale:1}
+  100%{rotate:0deg;translate:0 0;scale:1}}
+.stage.jolt .shadow{animation:jolt 1.2s cubic-bezier(.45,0,.55,1)}
+@keyframes jolt{0%,100%{opacity:1;translate:0 0}22%{opacity:.65;translate:14px 0}50%{opacity:.8;translate:-10px 0}76%{translate:3px 0}}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center;min-height:44px}
+.hint{margin:0;color:var(--soft);font-size:14px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-style:italic}
+@media(max-width:600px){.stage{width:min(92vw,62vh)}}
+@media(prefers-reduced-motion:reduce){.shake,.stage.jolt .shadow{animation:none}.ch{animation:fade .6s forwards}
+  @keyframes fade{from{opacity:0}to{opacity:1}}}
+</style>
+</head>
+<body>
+<h1>Ask the dove oracle</h1>
+<p class="sub">Hold a question in your heart, then touch the glass.</p>
+
+<div class="stage" id="stage">
+  <div class="shadow" id="shadow"></div>
+  <button id="ball" aria-label="Ask the oracle">
+    <canvas id="cv"></canvas>
+    <div class="window" id="win">
+      <p class="q" id="q" aria-live="polite"></p>
+    </div>
+  </button>
+  <div class="loading" id="loading">The glass is warming…</div>
+</div>
+
+<div class="row">
+  <p class="hint" id="hint">Tap the ball, or press Space</p>
+</div>
+
+<video id="vid" src="ball.mp4" muted loop playsinline preload="auto" style="display:none"></video>
+
+<script>
+{
+const quotes=[
+  "you can. doesn't mean you should.",
+  "today is a good day",
+  "probably",
+  "ok fine",
+  "ew no"
+];
+const CENTERS=[0.25,3.22]; /* video times where the ball faces straight ahead */
+const SHAKE_MS=1200;
+const HOLD_MS=9000;      /* how long an answer stays before the ball drifts again */
+const FRAMES=48,COLS=8,FPX=540; /* turn.jpg: the ball turning from its left to its right */
+const $=id=>document.getElementById(id);
+const vid=$("vid"),cv=$("cv"),ctx=cv.getContext("2d",{willReadFrequently:true}),ball=$("ball"),stage=$("stage"),
+      shadow=$("shadow"),q=$("q"),win=$("win"),hint=$("hint"),loading=$("loading");
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fine=matchMedia("(hover: hover) and (pointer: fine)").matches;
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+/* --- key the gray backdrop out of a frame into the canvas --- */
+let S=0,sx=0,sy=0,lastT=-1;
+function setup(){
+  const W=vid.videoWidth,H=vid.videoHeight;
+  S=Math.round(H*0.94); sx=Math.round((W-S)/2); sy=Math.round((H-S)/2);
+  const px=Math.min(S,720); cv.width=px; cv.height=px;
+  loading.remove();
+}
+function key(src,x0,y0,size){
+  const n=cv.width;
+  ctx.clearRect(0,0,n,n);
+  ctx.drawImage(src,x0,y0,size,size,0,0,n,n);
+  const img=ctx.getImageData(0,0,n,n),d=img.data,c=n/2;
+  const rIn=n*0.36,rOut=n*0.47,rIn2=rIn*rIn,rOut2=rOut*rOut;
+  let wx=0,wy=0,wn=0;
+  for(let y=0,i=0;y<n;y++){
+    const dy=y-c;
+    for(let x=0;x<n;x++,i+=4){
+      const dx=x-c,r2=dx*dx+dy*dy;
+      if(r2<rIn2){
+        if((x%3|y%3)===0&&d[i]+d[i+1]+d[i+2]<300&&d[i]>d[i+1]+50){wx+=x;wy+=y;wn++}
+        continue}
+      if(r2>rOut2){d[i+3]=0;continue}
+      const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b),ch=mx-mn;
+      let a=(ch-16)/26; if(mx>222)a=Math.max(a,(mx-222)/20);
+      a=a<0?0:a>1?1:a;
+      if(a<1){
+        if(a>0){const k=1-a,gr=(r+g+b)/3;d[i]=Math.min(255,(r-gr*k)/a);d[i+1]=Math.min(255,(g-gr*k)/a);d[i+2]=Math.min(255,(b-gr*k)/a)}
+        d[i+3]=a*255;
+      }
+    }
+  }
+  ctx.putImageData(img,0,0);
+  if(wn>40){winX=wx/wn/n*100;winY=wy/wn/n*100+4}
+}
+let winX=50,winY=49.5,wX=50,wY=49.5;
+
+/* --- desktop: the ball turns to face the mouse, using frames of the video --- */
+const sprite=new Image();let xs=null,lookMode=false,lastIdx=-1,look=0;
+function measure(){
+  /* where the dark centre window sits in each frame, so a look angle maps to a frame */
+  const m=108,oc=document.createElement("canvas");oc.width=oc.height=m;const o=oc.getContext("2d",{willReadFrequently:true});
+  xs=[];
+  for(let i=0;i<FRAMES;i++){
+    o.drawImage(sprite,(i%COLS)*FPX,Math.floor(i/COLS)*FPX,FPX,FPX,0,0,m,m);
+    const d=o.getImageData(0,0,m,m).data;let sum=0,k=0;
+    for(let y=0;y<m;y++)for(let x=0;x<m;x++){const dx=x-m/2,dy=y-m/2;if(dx*dx+dy*dy>(m*.36)**2)continue;
+      const j=(y*m+x)*4;if(d[j]+d[j+1]+d[j+2]<300&&d[j]>d[j+1]+50){sum+=x;k++}}
+    xs.push(k?sum/k/m*100:50);
+  }
+}
+function idxFor(v){
+  const lo=xs[0],hi=xs[FRAMES-1],tx=50+(v<0?v*(50-lo):v*(hi-50));
+  let best=0;for(let i=1;i<FRAMES;i++)if(Math.abs(xs[i]-tx)<Math.abs(xs[best]-tx))best=i;
+  return best;
+}
+if(fine){
+  sprite.onload=()=>{measure();lookMode=true;vid.pause();if(!S){cv.width=cv.height=FPX;loading.remove()}};
+  sprite.src="turn.jpg";
+}else vid.play().catch(()=>{});
+
+/* --- pointer follow (paused while an answer shows) --- */
+let tx=0,ty=0,cx=0,cy=0,bob=0,still=false,settle=null,ramp=0,shakeAt=0,shakeFrom=0;
+addEventListener("pointermove",e=>{
+  if(e.pointerType!=="mouse")return;
+  const r=stage.getBoundingClientRect(),mx=r.left+r.width/2,my=r.top+r.height/2;
+  tx=clamp((e.clientX-mx)/(innerWidth/2),-1,1);
+  ty=clamp((e.clientY-my)/(innerHeight/2),-1,1);
+});
+document.addEventListener("pointerleave",()=>{tx=0;ty=0});
+
+const ease=p=>p<.5?2*p*p:1-(-2*p+2)**2/2;
+const KF=[[0,0],[.22,1],[.5,-.8],[.76,.3],[1,0]]; /* the shake: right, left, a little right, centre */
+function shakeLook(p){
+  for(let k=1;k<KF.length;k++)if(p<=KF[k][0]){const[a,va]=KF[k-1],[b,vb]=KF[k];return va+(vb-va)*ease((p-a)/(b-a))}
+  return 0;
+}
+
+function frame(t){
+  if(!lookMode&&vid.readyState>=2&&vid.videoWidth){
+    if(!S)setup();
+    if(vid.currentTime!==lastT){lastT=vid.currentTime;key(vid,sx,sy,S)}
+  }
+  if(settle){
+    const D=vid.duration||6.04,trav=(vid.currentTime-settle.from+D)%D,rem=settle.dist-trav;
+    if(rem<=0.012||trav>settle.dist+0.5){vid.pause();vid.playbackRate=1;const f=settle.done;settle=null;f()}
+    else{const tl=Math.max(.12,(settle.end-t)/1000),r=Math.min(5,Math.max(.1,2*rem/tl));
+      if(Math.abs(r-vid.playbackRate)>.04)vid.playbackRate=r}
+  }else if(ramp){
+    const k=Math.min(1,(t-ramp)/900);vid.playbackRate=.15+.85*k*k;if(k===1)ramp=0;
+  }
+  const gx=still?0:tx,gy=still?0:ty;
+  cx+=(gx-cx)*0.07; cy+=(gy-cy)*0.07;
+  if(lookMode){
+    if(shakeAt){
+      const p=Math.min(1,(t-shakeAt)/SHAKE_MS);
+      look=reduce?0:shakeLook(p)+shakeFrom*(1-ease(p));
+      if(p===1)shakeAt=0;
+    }else look+=(clamp(gx*1.3,-1,1)-look)*0.08;
+    const i=idxFor(look);
+    if(i!==lastIdx){lastIdx=i;key(sprite,(i%COLS)*FPX,Math.floor(i/COLS)*FPX,FPX)}
+  }
+  wX+=(winX-wX)*.5; wY+=(winY-wY)*.5;
+  win.style.left=wX+"%"; win.style.top=wY+"%";
+  if(!reduce){
+    bob=Math.sin(t/900)*6;
+    const m=stage.clientWidth*0.06;
+    ball.style.transform=`translate(${cx*m}px,${cy*m+bob}px) rotateY(${cx*9}deg) rotateX(${-cy*9}deg)`;
+    shadow.style.transform=`translateX(${cx*m*0.6}px) scale(${1-bob/60+cy*0.06})`;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* --- smoke text --- */
+function write(text){
+  let i=0;
+  q.innerHTML=text.split(" ").map(word=>'<span class="w">'+[...word].map(c=>{
+    const s=`<span class="ch" style="--i:${i};--od:${rnd(0,.35).toFixed(2)};--d:${(.35+i*.045+rnd(0,.15)).toFixed(2)}s;--dx:${rnd(-40,40).toFixed(0)}px;--dy:${rnd(-10,40).toFixed(0)}px;--r:${rnd(-30,30).toFixed(0)}deg">${c.replace(/[&<>"']/g,m=>"&#"+m.charCodeAt(0)+";")}</span>`;
+    i++; return s}).join("")+"</span>").join(" ");
+  q.setAttribute("aria-label",text);
+}
+function fadeOut(ms){
+  if(!q.textContent)return;
+  q.style.setProperty("--out",Math.round(ms*0.65)+"ms");
+  q.classList.add("out"); setTimeout(()=>{q.classList.remove("out");q.innerHTML=""},ms);
+}
+
+/* --- sound: water sloshing, made in the browser (no audio file) --- */
+let ac=null,noiseBuf=null;
+function audio(){
+  if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+    try{ac=new C()}catch{return null}
+    const len=ac.sampleRate*2;noiseBuf=ac.createBuffer(1,len,ac.sampleRate);
+    const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1}
+  if(ac.state==="suspended")ac.resume().catch(()=>{});
+  return ac;
+}
+/* browsers only allow sound after a tap or key press: wake it on the first one */
+addEventListener("pointerdown",audio,{once:true});addEventListener("keydown",audio,{once:true});
+function slosh(ms){
+  const a=audio();if(!a||a.state==="closed")return;
+  const t0=a.currentTime+.02,D=ms/1000;
+  const out=a.createGain();out.gain.value=.55;out.connect(a.destination);
+  /* the wash: noise through a sweeping band-pass, swelling on each swing */
+  const src=a.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+  const bp=a.createBiquadFilter();bp.type="bandpass";bp.Q.value=1.4;
+  const lp=a.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1600;
+  const g=a.createGain();g.gain.setValueAtTime(0,t0);
+  src.connect(bp);bp.connect(lp);lp.connect(g);g.connect(out);
+  const swings=[[.22,.5],[.5,.42],[.76,.22]];let prev=0;
+  bp.frequency.setValueAtTime(320,t0);
+  for(const[p,v]of swings){
+    const mid=t0+D*(prev+(p-prev)*.55),peak=t0+D*p;
+    g.gain.linearRampToValueAtTime(v,mid);g.gain.linearRampToValueAtTime(v*.35,peak);
+    bp.frequency.exponentialRampToValueAtTime(950,mid);bp.frequency.exponentialRampToValueAtTime(340,peak);
+    prev=p;
+  }
+  g.gain.linearRampToValueAtTime(.08,t0+D);g.gain.linearRampToValueAtTime(0,t0+D+.5);
+  src.start(t0);src.stop(t0+D+.6);
+  /* bubbles: short rising blips */
+  for(let k=0;k<16;k++){
+    const bt=t0+rnd(.05,D+.25),o=a.createOscillator(),bg=a.createGain(),f=rnd(280,720);
+    o.type="sine";o.frequency.setValueAtTime(f,bt);o.frequency.exponentialRampToValueAtTime(f*rnd(1.8,2.6),bt+.07);
+    bg.gain.setValueAtTime(0,bt);bg.gain.linearRampToValueAtTime(rnd(.05,.12),bt+.012);bg.gain.exponentialRampToValueAtTime(.0005,bt+.09);
+    o.connect(bg);bg.connect(out);o.start(bt);o.stop(bt+.1);
+  }
+}
+
+/* --- ask --- */
+let last=-1,busy=false,holdTimer=0,idleHint="Tap the ball, or press Space";
+function release(){
+  if(busy)return; busy=true;
+  /* text leaves first, then the ball starts moving again */
+  fadeOut(1000);
+  setTimeout(()=>{still=false;
+    if(!lookMode){vid.playbackRate=.15;ramp=performance.now();vid.play().catch(()=>{})}
+    hint.textContent=idleHint;busy=false},1000);
+}
+function ask(){
+  if(busy)return; busy=true;
+  audio();
+  clearTimeout(holdTimer);
+  const wait=q.textContent?560:0;
+  fadeOut(560);
+  setTimeout(shake,wait);
+}
+function shake(){
+  still=true; ramp=0;
+  const dur=reduce?200:SHAKE_MS,now=performance.now();
+  let shook=false,landed=lookMode;
+  const go=()=>{if(shook&&landed)reveal()};
+  if(lookMode){shakeAt=now;shakeFrom=look}
+  else{
+    /* glide the video to the next front-facing frame so the ball never jumps */
+    const D=vid.duration||6.04,from=vid.currentTime;
+    const dist=Math.min(...CENTERS.map(c=>{let d=(c-from+D)%D;return d<0.9?d+D:d}));
+    settle={from,dist,end:now+dur,done:()=>{landed=true;go()}};
+    vid.playbackRate=Math.min(5,2*dist/(dur/1000)); vid.play().catch(()=>{});
+  }
+  slosh(dur);
+  stage.classList.remove("jolt"); ball.classList.remove("shake"); void ball.offsetWidth;
+  ball.classList.add("shake"); stage.classList.add("jolt");
+  setTimeout(()=>{shook=true;go()},dur);
+}
+function reveal(){
+  let i; do{i=Math.floor(Math.random()*quotes.length)}while(i===last&&quotes.length>1); last=i;
+  write(quotes[i]);
+  hint.textContent="The oracle has spoken";
+  busy=false;
+  holdTimer=setTimeout(release,HOLD_MS);
+}
+ball.addEventListener("click",ask);
+addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&document.activeElement!==ball){e.preventDefault();ask()}});
+
+/* --- phones: shake the phone to ask (only where the browser shares motion) --- */
+if(!fine){
+  idleHint="Tap the ball to ask"; hint.textContent=idleHint;
+  let asked=false,lastShake=0,prev=null;
+  const onMotion=e=>{
+    const a=e.accelerationIncludingGravity; if(!a||a.x==null)return;
+    if(!asked){asked=true;idleHint="Shake your phone, or tap the ball";if(!busy&&!q.textContent)hint.textContent=idleHint}
+    if(prev){
+      const jerk=Math.abs(a.x-prev.x)+Math.abs(a.y-prev.y)+Math.abs(a.z-prev.z),now=performance.now();
+      if(jerk>28&&now-lastShake>1800){lastShake=now;ask()}
+    }
+    prev={x:a.x,y:a.y,z:a.z};
+  };
+  addEventListener("devicemotion",onMotion);
+  /* iPhone asks for permission once, from a tap */
+  if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function")
+    addEventListener("pointerdown",()=>{DeviceMotionEvent.requestPermission().catch(()=>{})},{once:true});
+}
+}
+</script>
+</body>
+</html>
