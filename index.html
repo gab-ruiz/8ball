@@ -243,6 +243,8 @@ function decode(name){
   if(!bufs[name])bufs[name]=raw[name].then(b=>b&&new Promise((ok,no)=>ac.decodeAudioData(b.slice(0),ok,no))).catch(()=>null);
   return bufs[name];
 }
+/* iPhone: play even when the ring/silent switch is on silent (Safari 16.4+) */
+try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch{}
 function audio(){
   if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
     try{ac=new C()}catch{return null}
@@ -250,7 +252,7 @@ function audio(){
     const len=ac.sampleRate*2;noiseBuf=ac.createBuffer(1,len,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
     decode("reveal");startMusic()}
-  if(ac.state==="suspended"&&!document.hidden)ac.resume().catch(()=>{});
+  if(ac.state!=="running"&&ac.state!=="closed"&&!document.hidden)ac.resume().catch(()=>{});
   return ac;
 }
 /* soft background loop, fading in */
@@ -284,7 +286,10 @@ snd.addEventListener("click",e=>{
   const a=audio();if(a&&master)master.gain.setTargetAtTime(muted?0:1,a.currentTime,.08);
 });
 /* browsers only allow sound after a tap or key press: wake it on the first one */
-addEventListener("pointerdown",audio,{once:true});addEventListener("keydown",audio,{once:true});
+/* iPhone only counts the finger lifting (touchend) or a click as a real tap, so listen to those */
+for(const ev of ["click","touchend","keydown"])addEventListener(ev,()=>audio(),{passive:true});
+/* try to start the music as soon as the page opens; if the browser blocks it, it starts on the first tap */
+audio();
 function slosh(ms){
   const a=audio();if(!a||a.state==="closed")return;
   const t0=a.currentTime+.02,D=ms/1000;
@@ -366,10 +371,20 @@ if(!fine){
   };
   addEventListener("devicemotion",onMotion);
   /* iPhone asks for permission once, from a tap */
-  addEventListener("pointerdown",()=>{
-    for(const E of [window.DeviceMotionEvent,window.DeviceOrientationEvent])
-      if(E&&typeof E.requestPermission==="function")E.requestPermission().catch(()=>{});
-  },{once:true});
+  /* iPhone: motion needs permission, asked from a real tap (finger lifted), once per visit */
+  const DM=window.DeviceMotionEvent,DO=window.DeviceOrientationEvent;
+  if(DM&&typeof DM.requestPermission==="function"){
+    let asking=false,granted=false;
+    const ask4=()=>{
+      if(asking||granted)return; asking=true;
+      DM.requestPermission().then(r=>{
+        granted=r==="granted";
+        if(granted&&DO&&typeof DO.requestPermission==="function")return DO.requestPermission();
+      }).catch(()=>{}).finally(()=>{asking=false;
+        if(granted){for(const ev of ["click","touchend"])removeEventListener(ev,ask4)}});
+    };
+    for(const ev of ["click","touchend"])addEventListener(ev,ask4);
+  }
 }
 }
 </script>
